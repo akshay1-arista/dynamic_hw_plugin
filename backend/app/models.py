@@ -79,8 +79,8 @@ class SwitchConnection(BaseModel):
 
 
 class SwitchCredentials(BaseModel):
-    username: str = "velo"
-    password: str = "Velocloud@123"
+    username: str = "arista"
+    password: str = "arista@123"
 
 
 class SwitchMetadata(BaseModel):

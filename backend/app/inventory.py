@@ -479,6 +479,33 @@ def path_has_credentials(path: HardwarePathSummary | None, inventory: InventoryF
     return _path_has_credentials(path, inventory.devices)
 
 
+def is_management_interface(interface: str | None) -> bool:
+    """Recognize OS9, OS10 and EOS management ports, including CLI aliases."""
+    normalized = re.sub(r"\s+", "", interface or "")
+    return bool(re.match(
+        r"^(?:management(?:ethernet)?|mgmt|ma|me)(?:[-_/]?\d|$)",
+        normalized,
+        flags=re.IGNORECASE,
+    ))
+
+
+def connection_uses_management_interface(connection: InventoryConnection) -> bool:
+    # Check physical ports as well as their configured port-channel names.
+    return any(
+        is_management_interface(interface)
+        for endpoint in (connection.a, connection.b)
+        for interface in (endpoint.interface, endpoint.port_channel)
+    )
+
+
+def path_uses_management_interface(path: HardwarePathSummary | None) -> bool:
+    return bool(path and any(
+        is_management_interface(interface)
+        for hop in path.hops
+        for interface in (hop.ingress_port, hop.egress_port)
+    ))
+
+
 def _apply_shared_hardware_state(inventory: InventoryFile) -> None:
     if not inventory.devices or not inventory.hardware:
         return
@@ -765,6 +792,8 @@ def _is_edge_access_connection(
     remote_endpoint = _other_endpoint(connection, edge_id)
     remote_device = devices.get(remote_endpoint.device_id)
     if not remote_device or remote_device.type != "switch":
+        return False
+    if connection_uses_management_interface(connection):
         return False
     return connection.role in {None, "edge-access"}
 
@@ -1087,6 +1116,8 @@ def _switch_links(
         remote_device = devices.get(remote_endpoint.device_id)
         if not remote_device or remote_device.type != "switch":
             continue
+        if connection_uses_management_interface(connection):
+            continue
         if connection.role in {None, "switch-uplink"}:
             result.append(connection)
     return result
@@ -1105,6 +1136,8 @@ def _is_hypervisor_access_connection(
     if not remote_device or remote_device.type != "hypervisor":
         return False
     if remote_device.ip_address != hypervisor_ip:
+        return False
+    if connection_uses_management_interface(connection):
         return False
     return connection.role in {None, "hypervisor-access"}
 

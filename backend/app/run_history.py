@@ -8,7 +8,7 @@ from typing import Any
 
 from .config import INVENTORY_PATH, OUTPUTS_ROOT
 from .generator import GenerationError, resolve_run_root
-from .inventory import load_inventory, path_has_credentials
+from .inventory import load_inventory, path_has_credentials, path_uses_management_interface
 from .models import (
     EdgePortMapping,
     GenerateMappingStatus,
@@ -124,10 +124,15 @@ def _build_generate_result(metadata: RunMetadata, run_root: Path, inventory) -> 
         saved_status = saved_statuses.get((mapping.hardware_id, mapping.branch_name, mapping.edge_name))
         hardware = hardware_by_id.get(mapping.hardware_id)
         path = mapping.path or (saved_status.path if saved_status else None)
+        management_path = path_uses_management_interface(path)
+        if management_path:
+            path = path.model_copy(update={"complete": False})
         path_resolved = bool(path and path.complete)
-        auto_config_ready = bool(path and path.complete and path_has_credentials(path, inventory))
+        auto_config_ready = bool(path_resolved and path_has_credentials(path, inventory))
         reason = None
-        if not path_resolved:
+        if management_path:
+            reason = "Stored path uses a management interface. Regenerate the run using data interfaces."
+        elif not path_resolved:
             reason = (
                 saved_status.reason
                 if saved_status and saved_status.reason

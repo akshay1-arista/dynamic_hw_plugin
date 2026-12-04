@@ -9,7 +9,14 @@ from pathlib import Path
 
 from .config import INVENTORY_PATH, OUTPUTS_ROOT
 from .generator import GenerationError, resolve_run_root
-from .inventory import canonical_port_channel, infer_switch_platform, load_inventory, resolve_mapping_path
+from .inventory import (
+    canonical_port_channel,
+    infer_switch_platform,
+    is_management_interface,
+    load_inventory,
+    path_uses_management_interface,
+    resolve_mapping_path,
+)
 from .models import (
     HardwareEdge,
     HardwarePathSummary,
@@ -154,6 +161,11 @@ def _build_plans(
         path = mapping.path or (hardware.path if hardware else None)
         if not hardware or not path or not path.complete:
             raise SwitchConfigError(f"Run {metadata.run_id} is missing complete path data for {mapping.hardware_id}")
+        if path_uses_management_interface(path):
+            raise SwitchConfigError(
+                f"Run {metadata.run_id} uses a management interface in the path for {mapping.hardware_id}. "
+                "Regenerate the run using data interfaces."
+            )
         if not path.hops:
             raise SwitchConfigError(f"Run {metadata.run_id} has empty switch hops for {mapping.hardware_id}")
 
@@ -578,6 +590,8 @@ def _add_hypervisor_vlan_state(
 
 
 def _ensure_port_config(state: dict[str, object], interface_name: str) -> dict[str, object]:
+    if is_management_interface(interface_name):
+        raise SwitchConfigError(f"Management interface {interface_name} cannot be configured for topology traffic.")
     port_configs = state["port_configs"]
     if interface_name not in port_configs:
         port_configs[interface_name] = {

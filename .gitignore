@@ -7,6 +7,7 @@ logs/
 .run/
 __pycache__/
 *.pyc
+backend/data/hardware_inventory.json
 backend/data/audit_log.json
 backend/data/hapy_private_branches.json
 backend/data/*.local.json

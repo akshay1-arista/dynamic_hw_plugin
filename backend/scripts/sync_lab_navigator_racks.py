@@ -11,7 +11,7 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 from app.discovery import LabNavigatorClient
-from app.edge_models import extract_edge_model_suffix, normalize_edge_model
+from app.edge_models import extract_edge_model_suffix, normalize_lab_navigator_edge_model
 from app.inventory import canonical_port_channel, infer_switch_platform, load_inventory, save_inventory
 from app.models import (
     InventoryConnection,
@@ -279,11 +279,10 @@ def map_device_type(device_type: str) -> str | None:
 
 
 def normalize_model(device: dict, inventory_type: str) -> tuple[str | None, str | None]:
+    if inventory_type == "edge":
+        return normalize_lab_navigator_edge_model(device.get("device_model"), device.get("display_model"))
     model = device.get("display_model") or device.get("device_model") or None
-    if inventory_type != "edge" or not model:
-        suffix = extract_edge_model_suffix(model) if model else None
-        return model, suffix
-    return normalize_edge_model(model)
+    return model, extract_edge_model_suffix(model)
 
 
 def resolve_availability(value: str | None) -> bool:

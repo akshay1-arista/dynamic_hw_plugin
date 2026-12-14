@@ -40,27 +40,32 @@ SUPPORTED_EDGE_MODELS = (
 )
 
 _CANONICAL_MODELS = {_normalize_key(model): model for model in SUPPORTED_EDGE_MODELS}
-_RAW_VELOCLOUD_MODEL_MAP = {
+_LAB_NAVIGATOR_MODEL_ALIASES = {
     "3400": ("edge3X00", "3400"),
     "3800": ("edge3X00", "3800"),
     "3810": ("edge3X10", "3810"),
     "500": ("edge500", "500"),
     "510": ("edge510", "510"),
-    "510lte": ("edge510lte", "510"),
+    "510lte": ("edge510lte", "510lte"),
     "520": ("edge5X0", "520"),
     "520-v": ("edge520-v", "520-v"),
     "540": ("edge5X0", "540"),
     "610": ("edge6X0", "610"),
-    "610lte": ("edge610lte", "610"),
+    "610lte": ("edge610lte", "610lte"),
     "620": ("edge6X0", "620"),
     "640": ("edge6X0", "640"),
     "680": ("edge6X0", "680"),
     "710": ("edge710", "710"),
     "7105g": ("edge710", "7105g"),
     "720": ("edge7X0", "720"),
+    "722": ("edge7X0", "722"),
+    "730": ("edge7X0", "730"),
     "740": ("edge7X0", "740"),
+    "742": ("edge7X0", "742"),
     "840": ("edge840", "840"),
     "1000": ("edge1000", "1000"),
+    # Hapy's edge2000 topology model selects the edge1000qat platform.
+    "1000qat": ("edge2000", "1000qat"),
     "2000": ("edge2000", "2000"),
     "4100": ("edge4100", "4100"),
     "5100": ("edge5100", "5100"),
@@ -77,14 +82,31 @@ def normalize_edge_model(
         return None, model_suffix
 
     key = _normalize_key(model)
-    if key.startswith("velocloud-"):
-        key = key.removeprefix("velocloud-")
-        normalized = _RAW_VELOCLOUD_MODEL_MAP.get(key)
-        if normalized:
-            canonical_model, default_suffix = normalized
-            return canonical_model, model_suffix or default_suffix or extract_edge_model_suffix(model)
+    canonical = _CANONICAL_MODELS.get(key)
+    if canonical:
+        return canonical, model_suffix or extract_edge_model_suffix(model)
 
+    key = key.removeprefix("velocloud-")
+    alias = _LAB_NAVIGATOR_MODEL_ALIASES.get(key.removeprefix("edge"))
+    if alias:
+        canonical_model, default_suffix = alias
+        return canonical_model, model_suffix or default_suffix
     return _CANONICAL_MODELS.get(key, model), model_suffix or extract_edge_model_suffix(model)
+
+
+def normalize_lab_navigator_edge_model(
+    device_model: str | None,
+    display_model: str | None,
+) -> tuple[str | None, str | None]:
+    display, display_suffix = normalize_edge_model(display_model)
+    if display in SUPPORTED_EDGE_MODELS:
+        return display, display_suffix
+
+    model, suffix = normalize_edge_model(device_model)
+    if model in SUPPORTED_EDGE_MODELS:
+        return model, display_suffix or suffix
+
+    return (display, display_suffix) if display else (model, suffix)
 
 
 _KNOWN_EDGE_INTERFACES = {

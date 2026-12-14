@@ -14,7 +14,7 @@ from .audit import append_audit_events
 from .config import INVENTORY_PATH, OUTPUTS_ROOT, REFERENCE_CONFIG_ROOT
 from .discovery import sync_inventory_for_generate
 from .discovery_runtime import discovery_operation, progress
-from .edge_models import normalize_edge_model
+from .edge_models import SUPPORTED_EDGE_MODELS, normalize_edge_model
 from .inventory import (
     load_inventory,
     path_has_credentials,
@@ -83,6 +83,13 @@ def generate_topology(
     hardware_by_id = {item.id: item for item in inventory.hardware}
     recovered_hardware_ids = _merge_saved_hardware_snapshots(request.mappings, hardware_by_id)
     _validate_request(request, hardware_by_id)
+    for hardware_id in selected_hardware_ids:
+        hardware = hardware_by_id[hardware_id]
+        model, _ = normalize_edge_model(hardware.model)
+        if model not in SUPPORTED_EDGE_MODELS:
+            label = repr(hardware.model) if hardware.model else "(missing)"
+            raise GenerationError(f"Hapy does not support edge model {label} for {hardware.display_name}")
+        hardware_by_id[hardware_id] = hardware.model_copy(update={"model": model})
     _validate_synced_hardware(request, hardware_by_id, recovered_hardware_ids)
 
     topology_suffix = uuid.uuid4().hex[:6]
@@ -718,8 +725,7 @@ def _find_edge(branch: JsonObject, edge_name: str) -> JsonObject:
 
 def _apply_hardware_to_edge(edge: JsonObject, hardware: HardwareEdge, new_edge_name: str) -> None:
     edge["name"] = new_edge_name
-    model, _ = normalize_edge_model(hardware.model)
-    edge["model"] = model or hardware.model
+    edge["model"] = hardware.model
     edge["ha_enabled"] = hardware.ha
     edge["dpdk_enabled"] = True
     edge["slno"] = hardware.active_serial

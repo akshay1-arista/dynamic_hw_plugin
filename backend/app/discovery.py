@@ -22,7 +22,7 @@ from .config import (
     LAB_NAVIGATOR_CA_BUNDLE,
     LAB_NAVIGATOR_TLS_VERIFY,
 )
-from .edge_models import normalize_edge_model
+from .edge_models import extract_edge_model_suffix, normalize_lab_navigator_edge_model
 from .discovery_runtime import (
     check_deadline, consume_preview, current_operation, discovery_operation, get_preview,
     inventory_revision, inventory_write_lock, progress, store_preview,
@@ -623,14 +623,13 @@ def _inventory_device_from_lab_navigator(
         raise DiscoveryError(
             f"Lab Navigator device {device.get('name') or device.get('id')} has unsupported type {device.get('device_type')}"
         )
-    model = _device_model(device)
-    normalized_model, model_suffix = normalize_edge_model(model)
+    model, model_suffix = _lab_navigator_edge_model(device, existing)
     return InventoryDevice(
         id=existing.id if existing else _safe_id(str(device.get("name") or device["id"])),
         type="edge",
         display_name=str(device.get("name") or device["id"]),
         short_name=device.get("hostname"),
-        model=normalized_model,
+        model=model,
         model_suffix=model_suffix,
         serial_number=device.get("serial_number"),
         ip_address=device.get("ip_address"),
@@ -961,6 +960,12 @@ def _discover_lab_navigator_subgraph(
                      completed_roots=completed, discovered_switches=len(scheduled))
             continue
         stats.requested_edge_ids.add(edge.id)
+        header = wiremap.get("device")
+        metadata = {**ln_edge, **header} if isinstance(header, dict) else ln_edge
+        model, suffix = _lab_navigator_edge_model(metadata, edge)
+        if (model, suffix) != (edge.model, edge.model_suffix):
+            edge = edge.model_copy(update={"model": model, "model_suffix": suffix})
+            discovered_devices[edge.id] = edge.model_dump(mode="json")
         for item in wiremap.get("connections", []):
             remote = _resolve_wiremap_remote_device(client, item)
             if not remote:
@@ -1279,13 +1284,28 @@ def _device_model(device: dict[str, Any]) -> str:
     return str(device.get("device_model") or device.get("display_model") or "")
 
 
+def _lab_navigator_edge_model(
+    device: dict[str, Any], existing: InventoryDevice | None,
+) -> tuple[str | None, str | None]:
+    display_model = device.get("display_model")
+    model, suffix = normalize_lab_navigator_edge_model(device.get("device_model"), display_model)
+    if existing:
+        if not model:
+            return existing.model, existing.model_suffix
+        if model == existing.model and not display_model and suffix == extract_edge_model_suffix(model):
+            return model, existing.model_suffix or suffix
+    return model, suffix
+
+
 def _merge_device(devices: dict[str, dict[str, Any]], device: dict[str, Any]) -> None:
     existing = devices.get(device["id"])
     if not existing:
         devices[device["id"]] = device
         return
-    merged = {**existing, **{key: value for key, value in device.items() if value not in (None, "", [], {})}}
-    devices[device["id"]] = merged
+    updates = {key: value for key, value in device.items() if value not in (None, "", [], {})}
+    if device.get("type") == "edge" and updates.get("model"):
+        updates["model_suffix"] = device.get("model_suffix")
+    devices[device["id"]] = {**existing, **updates}
 
 
 def _merge_connection(connections: dict[str, dict[str, Any]], connection: dict[str, Any]) -> None:

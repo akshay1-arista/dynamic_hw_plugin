@@ -297,6 +297,42 @@ def test_inventory_import_preview_rejects_ambiguous_query(tmp_path):
         )
 
 
+def test_inventory_import_and_refresh_use_family_and_exact_sku(tmp_path):
+    class ModelClient(ImportLabNavigatorClient):
+        def get_wiremap(self, device_id):
+            return {**super().get_wiremap(device_id), "device": self.devices[device_id]}
+
+    client = ModelClient()
+    client.devices = {
+        **client.devices,
+        101: {
+            **client.devices[101],
+            "device_model": "VeloCloud-edge7x0",
+            "display_model": "VeloCloud-722",
+        },
+    }
+    inventory_path = empty_inventory_path(tmp_path)
+
+    imported = apply_inventory_import(
+        HardwareImportRequest.model_validate({"targets": [{"lab_navigator_id": 101}]}),
+        inventory_path=inventory_path,
+        client=client,
+    )
+    hardware = imported.inventory.hardware[0]
+    assert (hardware.model, hardware.model_suffix) == ("edge7X0", "722")
+
+    client.devices[101]["display_model"] = "VeloCloud-742"
+    refreshed = apply_inventory_refresh(
+        InventoryRefreshRequest(hardware_ids=[hardware.id]),
+        inventory_path=inventory_path,
+        client=client,
+    )
+    hardware = refreshed.inventory.hardware[0]
+    assert (hardware.model, hardware.model_suffix) == ("edge7X0", "742")
+    saved_edge = json.loads(inventory_path.read_text())["devices"][hardware.id]
+    assert (saved_edge["model"], saved_edge["model_suffix"]) == ("edge7X0", "742")
+
+
 def test_inventory_refresh_preview_adds_upstream_path(tmp_path):
     inventory_path = tmp_path / "inventory.json"
     inventory_path.write_text(

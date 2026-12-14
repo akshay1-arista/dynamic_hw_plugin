@@ -220,6 +220,23 @@ def test_generate_topology_fails_when_synced_inventory_is_unusable_and_no_snapsh
         )
 
 
+def test_generate_topology_rejects_unsupported_model_before_creating_output(tmp_path, monkeypatch):
+    inventory_path, hardware_snapshot = _minimal_unwired_inventory(tmp_path)
+    snapshot = hardware_snapshot.model_dump(mode="json")
+    snapshot.update(model="VeloCloud-me6200", model_suffix="6200")
+    outputs_root = tmp_path / "outputs"
+    monkeypatch.setattr("app.generator.sync_inventory_for_generate", lambda *args, **kwargs: None)
+
+    with pytest.raises(GenerationError, match="Hapy does not support edge model 'VeloCloud-me6200'"):
+        generate_topology(
+            _base_generate_request(saved_hardware=snapshot),
+            inventory_path=inventory_path,
+            outputs_root=outputs_root,
+        )
+
+    assert not outputs_root.exists()
+
+
 def test_generate_topology_supports_ha_mode_from_two_standalones(tmp_path, monkeypatch):
     inventory_path = _standalone_ha_candidate_inventory(tmp_path)
     outputs_root = tmp_path / "outputs"

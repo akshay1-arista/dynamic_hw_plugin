@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -180,6 +181,8 @@ def test_generate_topology_uses_saved_snapshot_when_synced_inventory_is_still_un
     inventory_path, hardware_snapshot = _minimal_unwired_inventory(tmp_path)
     outputs_root = tmp_path / "outputs"
     outputs_root.mkdir()
+    snapshot = hardware_snapshot.model_dump(mode="json")
+    snapshot.update(model="VeloCloud-edge7x0", model_suffix="7x0")
 
     monkeypatch.setattr(
         "app.generator.sync_inventory_for_generate",
@@ -187,12 +190,16 @@ def test_generate_topology_uses_saved_snapshot_when_synced_inventory_is_still_un
     )
 
     result = generate_topology(
-        _base_generate_request(saved_hardware=hardware_snapshot.model_dump(mode="json")),
+        _base_generate_request(saved_hardware=snapshot),
         inventory_path=inventory_path,
         outputs_root=outputs_root,
     )
 
     assert any("Using saved hardware snapshot" in message.message for message in result.messages)
+    config = json.loads((Path(result.topology_path) / "config.json").read_text())
+    branch = next(branch for branch in config["topology"]["branches"] if branch["name"] == "branch2")
+    edge = next(edge for edge in branch["edges"] if edge["name"] == "b2-edge1-7x0")
+    assert edge["model"] == "edge7X0"
 
 
 def test_generate_topology_fails_when_synced_inventory_is_unusable_and_no_snapshot_exists(tmp_path, monkeypatch):

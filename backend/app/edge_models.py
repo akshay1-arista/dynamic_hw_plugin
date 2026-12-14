@@ -76,19 +76,15 @@ def normalize_edge_model(
     if not model:
         return None, model_suffix
 
-    canonical = _CANONICAL_MODELS.get(_normalize_key(model))
-    if canonical:
-        return canonical, model_suffix or extract_edge_model_suffix(model)
-
-    lowered = _normalize_key(model)
-    if lowered.startswith("velocloud-"):
-        raw_model = lowered.removeprefix("velocloud-")
-        normalized = _RAW_VELOCLOUD_MODEL_MAP.get(raw_model)
+    key = _normalize_key(model)
+    if key.startswith("velocloud-"):
+        key = key.removeprefix("velocloud-")
+        normalized = _RAW_VELOCLOUD_MODEL_MAP.get(key)
         if normalized:
             canonical_model, default_suffix = normalized
             return canonical_model, model_suffix or default_suffix or extract_edge_model_suffix(model)
 
-    return model, model_suffix or extract_edge_model_suffix(model)
+    return _CANONICAL_MODELS.get(key, model), model_suffix or extract_edge_model_suffix(model)
 
 
 _KNOWN_EDGE_INTERFACES = {

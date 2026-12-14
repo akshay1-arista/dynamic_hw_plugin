@@ -14,6 +14,7 @@ from .audit import append_audit_events
 from .config import INVENTORY_PATH, OUTPUTS_ROOT, REFERENCE_CONFIG_ROOT
 from .discovery import sync_inventory_for_generate
 from .discovery_runtime import discovery_operation, progress
+from .edge_models import normalize_edge_model
 from .inventory import (
     load_inventory,
     path_has_credentials,
@@ -717,7 +718,8 @@ def _find_edge(branch: JsonObject, edge_name: str) -> JsonObject:
 
 def _apply_hardware_to_edge(edge: JsonObject, hardware: HardwareEdge, new_edge_name: str) -> None:
     edge["name"] = new_edge_name
-    edge["model"] = hardware.model
+    model, _ = normalize_edge_model(hardware.model)
+    edge["model"] = model or hardware.model
     edge["ha_enabled"] = hardware.ha
     edge["dpdk_enabled"] = True
     edge["slno"] = hardware.active_serial

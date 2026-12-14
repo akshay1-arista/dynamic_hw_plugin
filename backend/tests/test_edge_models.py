@@ -9,6 +9,11 @@ def test_normalize_edge_model_maps_velocloud_7105g_to_supported_edge710():
     assert suffix == "7105g"
 
 
+def test_normalize_edge_model_maps_velocloud_family_to_supported_model():
+    assert normalize_edge_model("VeloCloud-edge7x0") == ("edge7X0", "7x0")
+    assert normalize_edge_model("VeloCloud-edge7x0", "742") == ("edge7X0", "742")
+
+
 def test_build_inventory_normalizes_unsupported_edge_models_from_saved_inventory():
     inventory = build_inventory(
         {
